@@ -356,6 +356,9 @@ boards** (a generated board from stages 6–50 with a seed no run uses), and Les
 - Practice never records a best.
 
 **Lessons (#44, #45)** — LESSONS on the training picker (shown `★ n / N`) opens the lesson list, with each lesson's mark (`★` or `DONE`).
+In Vim mode the list has two headings: `START HERE` over the from-zero lessons and
+`TECHNIQUES` over the rest (#58). Headings cannot be selected. Lessons are numbered
+straight through (01–19). A list too long for the window tightens its rows.
 A lesson is free practice on a small hand-built board, plus a panel under the board:
 its title, what the technique does, the keys, and the **target** — at most N delete
 commands and no mistake earns a ★. Any clear passes; the target never blocks.
@@ -370,7 +373,18 @@ commands and no mistake earns a ★. Any clear passes; the target never blocks.
 - Lessons live in `src/training.ts` (a tiny markup: red text, `«blue»`, spaces) with
   their intended keys; `training.test.ts` plays every lesson through the real engine and
   checks it clears on exactly its target with no mistake.
-- **Vim (14):** `x` and `hjkl` · `w b e`, `dw de` · `diw daw` · `dd D` · counts · `f t`, `df, dt)`
+- **Vim, from zero (5, #58):** for someone who has never used Vim, one idea each, in
+  front of the technique lessons. Their text uses no Vim term that an earlier lesson
+  has not introduced, and a test checks that no solution needs a key that the lesson
+  or an earlier one has not taught (`teaches` in `training.ts`).
+  1. THE CURSOR — the block is you; `l` right, `h` left; "press `x` on the red".
+  2. UP AND DOWN — `j` down, `k` up, on three rows.
+  3. DELETE — `x` deletes what the cursor is on; blue must stay. The first board where
+     a mistake is possible; the text says what a mistake is and that `u` takes it back.
+  4. NORMAL MODE — keys are commands, not typing. `d` waits for a second key (the
+     cursor shrinks); `Esc` cancels it and always brings you back.
+  5. HOLD NOTHING — counts: `3l`, `3x`.
+- **Vim, techniques (14):** `x` and `hjkl` (the recap of the five above) · `w b e`, `dw de` · `diw daw` · `dd D` · counts · `f t`, `df, dt)`
   · `%`, `d%` · `di( da" da[` · mini.ai `daa dau diu` · Visual `v V` · Visual Block ·
   search `/ n d/` · flash `s`, `ds` · `.` and `Alt-j/k`.
 - **Standard (7, #45):** arrows, `⌫ ⌦` · `⌥` words, `⌥⌫ ⌥⌦` · `⌘⌫ ⌘⌦` around a blue word ·

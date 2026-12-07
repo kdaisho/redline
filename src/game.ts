@@ -60,7 +60,7 @@ import {
   nextIndex,
   randomBoard,
 } from './practice.ts';
-import { type Progress, LESSONS, lessonBoard, loadProgress, recordLesson } from './training.ts';
+import { type Progress, LESSONS, lessonBoard, loadProgress, recordLesson, startLessonCount } from './training.ts';
 import { type WelcomeChoice, WELCOME_ITEMS, isFirstVisit, saveWelcome } from './welcome.ts';
 
 const MAX_STRIKES = 2; // spec §3
@@ -732,15 +732,21 @@ export class Game {
   private trainingView(): MenuView {
     if (this.trainingScreen === 'lessons') {
       const lessons = this.lessons();
+      // The from-zero lessons sit under START HERE, the rest under TECHNIQUES (#58).
+      // Headings are rows of the picture only: the cursor counts lessons.
+      const start = startLessonCount(this.mode);
+      const items: MenuItem[] = [];
+      lessons.forEach((l, i) => {
+        if (start > 0 && i === 0) items.push({ id: 'heading', label: 'START HERE', disabled: true });
+        if (start > 0 && i === start) items.push({ id: 'heading', label: 'TECHNIQUES', disabled: true });
+        const mark = this.progress[l.id];
+        items.push({ id: 'lesson', label: `${String(i + 1).padStart(2, '0')}  ${l.title}`, value: mark === 'star' ? '★' : mark === 'pass' ? 'DONE' : '' });
+      });
+      items.push({ id: 'back', label: 'BACK' });
+      const headingsAbove = start === 0 ? 0 : this.lessonListIndex >= start ? 2 : 1;
       return {
-        items: [
-          ...lessons.map((l, i): MenuItem => {
-            const mark = this.progress[l.id];
-            return { id: 'lesson', label: `${String(i + 1).padStart(2, '0')}  ${l.title}`, value: mark === 'star' ? '★' : mark === 'pass' ? 'DONE' : '' };
-          }),
-          { id: 'back', label: 'BACK' },
-        ],
-        index: this.lessonListIndex,
+        items,
+        index: this.lessonListIndex + headingsAbove,
         title: 'LESSONS',
         subtitle: `${MODES.find((m) => m.id === this.mode)?.label ?? ''} MODE -- ★ = CLEARED ON TARGET WITH NO MISTAKE`,
         hint: 'UP / DOWN  SELECT   ·   ENTER  START   ·   ESC  BACK',

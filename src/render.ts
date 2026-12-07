@@ -182,7 +182,8 @@ export interface MenuItem {
   id:
     | 'resume' | 'help' | 'music' | 'sfx' | 'mute' | 'quit' | 'soundtrack' | 'welcome'
     | 'training' | 'reset' | 'next' | 'prev' // practice / title menu
-    | 'practice' | 'random' | 'lessons' | 'back' | 'lesson'; // training picker, lesson list
+    | 'practice' | 'random' | 'lessons' | 'back' | 'lesson' // training picker, lesson list
+    | 'heading'; // a section title in the lesson list (#58): always disabled, never selected
   label: string;
   /** Current setting, shown right of the label. */
   value?: string;
@@ -850,7 +851,7 @@ function drawHud(ctx: Ctx, width: number, hud: HudModel, fx: Fx, mode: Mode, now
     if (practice.readout) {
       const bad = practice.readout.includes('MISTAKE');
       text(ctx, practice.readout, lx, y2, bad ? C.red : C.amber, F_HUD, 'left', C.amber, 7);
-    } else text(ctx, 'NO LIMIT -- DELETE SOMETHING, THEN UNDO IT', lx, y2, C.dim, F_HUD);
+    } else text(ctx, practice.lesson ? 'NO CLOCK -- TAKE YOUR TIME' : 'NO LIMIT -- DELETE SOMETHING, THEN UNDO IT', lx, y2, C.dim, F_HUD);
     return;
   }
 
@@ -1536,14 +1537,19 @@ function drawCauseReplay(ctx: Ctx, ox: number, rec: StrikeRecord, span: [number,
 function drawMenu(ctx: Ctx, width: number, height: number, menu: MenuView): void {
   rect(ctx, 0, RULE_TOP + 1, width, height - RULE_TOP - 1, C.bg);
   const cx = width / 2;
-  const ROW = menu.compact ? 38 : 50;
+  // A long list (the lessons) tightens its rows until it fits above the hint.
+  const HEAD = 62 + 66; // title → subtitle → first row
+  const top = (row: number): number => Math.max(RULE_TOP + 60, midY(height) - (menu.items.length * row) / 2 - 70);
+  const fits = (row: number): boolean => top(row) + HEAD + menu.items.length * row + 26 + 24 <= height;
+  let ROW = menu.compact ? 38 : 50;
+  while (menu.compact && ROW > 28 && !fits(ROW)) ROW--;
   const step = adv(F_HUD);
   // Wide enough for the longest label, a gap, and the longest value with its `< >`.
   const longest = (f: (i: MenuItem) => string): number => Math.max(0, ...menu.items.map((i) => charCount(f(i))));
   const chars = Math.max(24, longest((i) => i.label) + 3 + longest((i) => (i.value === undefined ? '' : `< ${i.value} >`)));
   const rowW = chars * step;
   const x0 = Math.round(cx - rowW / 2);
-  let y = Math.max(RULE_TOP + 60, midY(height) - (menu.items.length * ROW) / 2 - 70);
+  let y = top(ROW);
 
   text(ctx, menu.title, cx, y, C.amber, F_BANNER, 'center', C.amber, 16);
   y += 62;
@@ -1551,6 +1557,13 @@ function drawMenu(ctx: Ctx, width: number, height: number, menu: MenuView): void
   y += 66;
 
   menu.items.forEach((item, i) => {
+    if (item.id === 'heading') {
+      // a section title: small and dim, with a rule running out to the right
+      const w = text(ctx, item.label, x0, y, C.dim, F_SM);
+      rect(ctx, x0 + w + 14, y, rowW - w - 14, 1, C.dim);
+      y += ROW;
+      return;
+    }
     const on = i === menu.index;
     if (on) {
       // the selected row is a lit inverse-video bar, like the mode picker
