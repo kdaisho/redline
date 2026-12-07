@@ -496,6 +496,18 @@ The theme is **Phosphor** (chosen in #10, built in #11): an amber CRT terminal.
   the real `Game` with the browser stubbed (`testing/harness.ts`): keys go in as
   keydown events, frames are stepped by hand (`welcome.test.ts`).
 
+### The page and its link preview (#62)
+- `index.html` carries a description and link-preview tags (Open Graph and a Twitter
+  `summary_large_image` card): a title, one sentence, and a 1200 × 630 image of the
+  board, so a pasted link shows a card. The image is `public/og.png`, which Vite copies
+  to the site root; the tags name it by its absolute URL
+  (`https://kdaisho.github.io/redline/og.png`), as link previews require.
+  `scripts/page.test.ts` checks the tags, and that the image exists at the size they state.
+- The image is a capture of the game itself (free practice, stage 28, Vim mode, the
+  top 1500 × 787.5 of the frame at 0.8). Retake it if the look of the board changes.
+- `README.md`: what the game is, the play link, the same image, the two modes, the
+  beginner path, and how to run it locally.
+
 ## 9. Audio (#12, #13, #14)
 All sound is synthesised with the Web Audio API — no asset files. The sets were
 picked by ear from two prototype pages; the note data, synthesis parameters and
