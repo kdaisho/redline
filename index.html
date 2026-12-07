@@ -7,6 +7,16 @@
   </head>
   <body>
     <canvas id="game"></canvas>
+    <!-- Shown instead of the game on a touch-only device (#61): there is no keyboard to play with. -->
+    <main id="needs-keyboard" hidden>
+      <h1>REDLINE</h1>
+      <p class="rule"><span class="red">delete(this)</span> <span class="blue">keep(this)</span></p>
+      <p>A game played on the keyboard alone: delete the red text, keep the blue, beat the clock.</p>
+      <p class="lit">It needs a real keyboard, so it cannot be played on a touch screen.</p>
+      <p>Open this page on a computer:</p>
+      <p class="link" id="needs-keyboard-link">kdaisho.github.io/redline</p>
+      <p class="dim">Keyboard attached? Press any key to start.</p>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

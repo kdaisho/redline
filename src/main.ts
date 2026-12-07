@@ -5,6 +5,7 @@ import './style.css';
 import { Game } from './game.ts';
 import { playfieldCols, playfieldRows } from './render.ts';
 import { setMaxStageCols, setMaxStageRows } from './stages.ts';
+import { isTouchOnly, gateOnKeyboard } from './touch.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 if (!canvas) throw new Error('REDLINE: #game canvas not found');
@@ -61,4 +62,12 @@ const game = new Game(ctx, WIDTH, HEIGHT);
 resize();
 window.addEventListener('resize', resize);
 watchPixelRatio();
-game.start();
+
+// A touch-only device has no keyboard to play with (#61): it gets a plain notice
+// instead, and the game starts only if a key is pressed after all.
+const notice = document.querySelector<HTMLElement>('#needs-keyboard');
+if (notice && isTouchOnly()) {
+  const link = notice.querySelector<HTMLElement>('#needs-keyboard-link');
+  if (link) link.textContent = `${window.location.host}${window.location.pathname}`.replace(/\/(index\.html)?$/, '');
+  gateOnKeyboard(notice, canvas, () => game.start());
+} else game.start();

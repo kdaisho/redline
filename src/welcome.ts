@@ -84,3 +84,27 @@ export function saveWelcome(choice: WelcomeChoice): void {
     // ignore persistence failures
   }
 }
+
+// ── the first game over (#60) ───────────────────────────────────────────────
+const FIRST_OVER_KEY = 'redline.welcome.gameover';
+
+/**
+ * Whether this player's next game over is their first after coming in through
+ * START HERE — the one that points back to the lessons.
+ */
+export function firstGameOverPending(): boolean {
+  try {
+    const store = browserStore();
+    return store !== null && loadWelcome() === 'start' && store.getItem(FIRST_OVER_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
+export function markFirstGameOver(): void {
+  try {
+    browserStore()?.setItem(FIRST_OVER_KEY, '1');
+  } catch {
+    // ignore persistence failures
+  }
+}

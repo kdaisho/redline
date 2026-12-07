@@ -250,7 +250,7 @@ const VIM_START: Lesson[] = [
       'No holding a key down and hoping it stops in the right place.',
     ],
     keys: '3l  3x  5l  5x',
-    teaches: keys('123456789'),
+    teaches: keys('1234567890'), // a number: 0 is taught as a digit of one (10x), not as a key of its own
     board: ['«go »###« stop»', '«one two »#####« three»'],
     target: 2,
     solution: keys('3l3xj5l5x'),
