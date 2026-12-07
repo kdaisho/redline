@@ -61,7 +61,7 @@ import {
   randomBoard,
 } from './practice.ts';
 import { type Progress, LESSONS, lessonBoard, loadProgress, recordLesson, startLessonCount, capLabel, chordEvent } from './training.ts';
-import { type WelcomeChoice, WELCOME_ITEMS, isFirstVisit, saveWelcome } from './welcome.ts';
+import { type WelcomeChoice, WELCOME_ITEMS, isFirstVisit, saveWelcome, firstGameOverPending, markFirstGameOver } from './welcome.ts';
 
 const MAX_STRIKES = 2; // spec §3
 
@@ -298,6 +298,7 @@ export class Game {
   }
   private overReason: 'strikes' | 'timeout' = 'strikes'; // why the run ended (game-over subtitle)
   private strikeLog: StrikeRecord[] = []; // this run's strikes, oldest first — the game-over cause panel (#55)
+  private lessonsHint = false; // this game over points back to the lessons: T opens them (#60)
   private causeTab = 0; // the cause panel's tab on game over
   private causeTabMs = 0; // when that tab was picked (restarts its slow-motion loop)
   private best: Best = { score: 0, stage: 0, timeMs: 0 };
@@ -410,6 +411,8 @@ export class Game {
       },
       training: () => {
         if (this.phase === 'start' && this.overlay === 'none') this.openTraining();
+        // the first game over of a player who came in through START HERE (#60)
+        else if (this.phase === 'over' && this.lessonsHint) this.openLessonList();
       },
       retry: () => {
         if (this.phase !== 'cleared') return;
@@ -457,7 +460,11 @@ export class Game {
     if (this.phase === 'playing' || this.phase === 'countdown' || this.phase === 'training' || this.phase === 'welcome') return;
     if (this.phase === 'cleared') {
       if (this.kind === 'practice') this.stepPracticeBoard(1);
-      else if (this.kind === 'lesson') this.stepLesson(1);
+      else if (this.kind === 'lesson' && this.offersRun()) {
+        // the last from-zero lesson: Enter is the game itself (#60)
+        sfx('menuConfirm');
+        this.beginRun();
+      } else if (this.kind === 'lesson') this.stepLesson(1);
       else this.advanceStage();
       return;
     }
@@ -604,6 +611,13 @@ export class Game {
     if (e.key === '?' && this.showMeKeyFree() && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (!e.repeat) this.startShowMe();
       return true;
+    }
+    if (this.phase === 'cleared' && this.kind === 'lesson' && this.offersRun() && this.overlay === 'none') {
+      // the offer's other choice: L keeps learning (#60)
+      if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (!e.repeat) this.stepLesson(1);
+        return true;
+      }
     }
     if (this.phase === 'over' && this.overlay === 'none' && !this.helpOpen) return this.onCauseKey(e);
     if (this.overlay !== 'menu') return false;
@@ -980,6 +994,16 @@ export class Game {
     sfx('stageStart');
   }
 
+  /**
+   * The lesson on screen is the last from-zero one (#60): cleared, it offers the
+   * real game before the technique lessons. The player now knows enough keys for
+   * the first stages.
+   */
+  private offersRun(): boolean {
+    const start = startLessonCount(this.mode);
+    return this.kind === 'lesson' && start > 0 && this.lessonIndex === start - 1;
+  }
+
   /** NEXT / PREVIOUS LESSON. Past the last lesson: back to the list. */
   private stepLesson(dir: 1 | -1): void {
     const next = this.lessonIndex + dir;
@@ -1121,6 +1145,7 @@ export class Game {
     this.phase = 'start';
     this.kind = 'run';
     this.replay = null;
+    this.lessonsHint = false;
     this.mistakes = 0;
     this.readout = '';
     this.undo.clear();
@@ -1148,6 +1173,7 @@ export class Game {
     this.stageClock.reset();
     this.scoreState = initialScore();
     this.strikes = 0;
+    this.lessonsHint = false;
     this.strikeLog = [];
     this.goalCol = 0;
     this.flashes = [];
@@ -1501,6 +1527,9 @@ export class Game {
     this.helpFromMenu = false;
     this.phase = 'over';
     this.overReason = reason;
+    // A newcomer's first game over says where the lessons are — once (#60).
+    this.lessonsHint = firstGameOverPending();
+    if (this.lessonsHint) markFirstGameOver();
     this.causeTab = 0; // the newest strike, or TIME UP
     this.causeTabMs = performance.now();
     const now = performance.now();
@@ -1592,6 +1621,7 @@ export class Game {
       welcome: this.phase === 'welcome' ? { index: this.welcomeIndex } : null,
       practice: this.untimed ? this.practiceView() : null,
       overReason: this.overReason,
+      lessonsHint: this.phase === 'over' && this.lessonsHint,
       postmortem:
         this.phase === 'over' && this.strikeLog.length > 0
           ? { strikes: [...this.strikeLog].reverse(), tab: this.causeTab, sinceMs: this.causeTabMs }
@@ -1642,6 +1672,7 @@ export class Game {
           star: this.lessonStar,
           last: this.lessonIndex === lessons.length - 1,
           rows: l.board.length,
+          offerRun: this.offersRun(),
           replay: this.replay ? { keys: this.replay.keys.slice(0, this.replay.done).map(capLabel) } : null,
         },
       };

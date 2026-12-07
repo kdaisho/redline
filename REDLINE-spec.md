@@ -325,6 +325,16 @@ scores as the command that runs at the target (`dr…iw` word, `dr…d` line).
   documented in `src/metrics.ts`.
 - A run ends at **stage 50** (win condition) or after **2 mistakes** (lose condition).
 - End screen: stage reached, final score, total time, best (localStorage). Restart key.
+- **A newcomer's first game over (#60)** adds a line pointing back to the lessons, and
+  `T` there opens the lesson list. A newcomer is a player whose welcome choice was
+  START HERE (`redline.welcome` = `start`). It is shown once: `redline.welcome.gameover`
+  records it.
+- **Stages 1–3 are playable with the from-zero keys alone (#60):** `h j k l`, `x` and
+  counts. A test bot clears them that way without touching blue, and checks that no red
+  run on those boards touches blue, so one `x` too many deletes a space, never a blue
+  character. Deleting one `x` at a time takes 17 / 33 / 54 key presses against limits
+  of 15.0 / 19.6 / 22.7 s (1.1 / 1.7 / 2.4 presses a second; held moves count once);
+  with counts, 5 / 16 / 24 presses. The test fails above 3 presses a second.
 - **Best is stored per mode**: Standard in `redline.best` (the key used before modes
   existed, so an older best carries over), other modes in `redline.best.<mode>`.
 
@@ -368,6 +378,10 @@ commands and no mistake earns a ★. Any clear passes; the target never blocks.
 - Cleared: `Enter` next lesson (after the last one, the list), `R` retry, `Esc` the list.
   Esc menu: Resume, Reset lesson, Show me, Next / Previous lesson, Lesson list, Keys,
   volumes, Sound, Quit to training.
+- **The offer (#60):** clearing the last from-zero lesson (Vim lesson 05) offers the
+  real game before the technique lessons: `Enter` starts a run at stage 1 in Vim mode,
+  `L` keeps learning (the next lesson), `R` and `Esc` as on every lesson. The screen
+  says that the game has a clock and that two mistakes end a run.
 - **Show me (#59):** `?` in a lesson (or SHOW ME in its Esc menu) plays the lesson's
   intended solution on the board, for a player who is stuck. The board resets, then
   the keys are pressed one by one at one pace (0.6 s a key) through the same paths as
@@ -399,7 +413,8 @@ commands and no mistake earns a ★. Any clear passes; the target never blocks.
      a mistake is possible; the text says what a mistake is and that `u` takes it back.
   4. NORMAL MODE — keys are commands, not typing. `d` waits for a second key (the
      cursor shrinks); `Esc` cancels it and always brings you back.
-  5. HOLD NOTHING — counts: `3l`, `3x`.
+  5. HOLD NOTHING — counts: `3l`, `3x`. (`0` is taught as a digit of a number, as
+     in `10x`, not as the row-start key.)
 - **Vim, techniques (14):** `x` and `hjkl` (the recap of the five above) · `w b e`, `dw de` · `diw daw` · `dd D` · counts · `f t`, `df, dt)`
   · `%`, `d%` · `di( da" da[` · mini.ai `daa dau diu` · Visual `v V` · Visual Block ·
   search `/ n d/` · flash `s`, `ds` · `.` and `Alt-j/k`.

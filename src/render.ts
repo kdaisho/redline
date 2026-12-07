@@ -153,6 +153,7 @@ export interface Scene {
   welcome: { index: number } | null; // the first-visit welcome screen (#57) and its selected row
   practice: PracticeView | null; // free practice (#43): no limit, a mistake tally, the readout
   overReason: 'strikes' | 'timeout'; // why the run ended → game-over subtitle (KDA-59)
+  lessonsHint: boolean; // game over: a line pointing back to the lessons, T opens them (#60)
   postmortem: PostMortem | null; // game over: what each strike deleted (#55); null without strikes
   best: number; // best score ever (localStorage), shown on start/over screens
   isNewBest: boolean; // this run beat the stored best
@@ -230,6 +231,8 @@ export interface LessonView {
   last: boolean;
   /** Rows the board started with — the panel sits below them. */
   rows: number;
+  /** Cleared, this lesson offers the real game: Enter plays, L goes on learning (#60). */
+  offerRun: boolean;
   /** Show me (#59) is playing the solution: the keys pressed so far, as key-cap labels. */
   replay: { keys: string[] } | null;
 }
@@ -1252,6 +1255,13 @@ function drawStageCleared(ctx: Ctx, width: number, height: number, scene: Scene,
       const used = `YOU USED ${lesson.deletes}${scene.practice.mistakes > 0 ? ` WITH ${scene.practice.mistakes} MISTAKE${scene.practice.mistakes > 1 ? 'S' : ''}` : ''}`;
       text(ctx, `★ IS ${lesson.target} DELETE${lesson.target > 1 ? 'S' : ''} AND NO MISTAKES -- ${used}`, cx, cy + 10, C.amber, F_SM, 'center');
     }
+    if (lesson.offerRun) {
+      // the last from-zero lesson: the game is offered before the technique lessons (#60)
+      text(ctx, 'YOU KNOW ENOUGH KEYS TO PLAY. THE GAME HAS A CLOCK, AND TWO MISTAKES END A RUN.', cx, cy + 58, C.amber, F_SM, 'center');
+      prompt(ctx, 'PRESS ENTER TO PLAY THE GAME', cx, cy + 118, nowMs);
+      text(ctx, 'L KEEP LEARNING   ·   R RETRY THIS LESSON   ·   ESC LESSONS', cx, cy + 162, C.dim, F_SM, 'center');
+      return;
+    }
     prompt(ctx, lesson.last ? 'PRESS ENTER FOR THE LESSON LIST' : 'PRESS ENTER FOR NEXT LESSON', cx, cy + 110, nowMs);
     text(ctx, 'R RETRY THIS LESSON   ·   ESC LESSONS', cx, cy + 154, C.dim, F_SM, 'center');
     return;
@@ -1281,7 +1291,8 @@ function drawEndScreen(ctx: Ctx, width: number, height: number, scene: Scene, no
   // The panel's space is the tallest tab's, so switching tabs never moves the screen.
   const panelH = tabs.length > 0 ? Math.max(...tabs.map((t) => causeHeight(t.rec))) : 0;
   const head = 78 + (tabs.length > 0 ? 44 + CAUSE_TABS_H + panelH : 52); // title → first stat
-  const tail = 62 + 44; // last stat → prompt → ESC line
+  const hint = !won && scene.lessonsHint;
+  const tail = 62 + 44 + (hint ? 40 : 0); // last stat → prompt → ESC line (→ the lessons line)
   // A short window drops the four stat rows to one line to make room for the panel.
   const band = height - FOOT_H - RULE_TOP;
   const compact = tabs.length > 0 && head + 4 * 34 + tail + 90 > band;
@@ -1330,6 +1341,7 @@ function drawEndScreen(ctx: Ctx, width: number, height: number, scene: Scene, no
   prompt(ctx, 'PRESS ENTER TO RESTART', cx, y, nowMs);
   const esc = tabs.length > 1 ? 'ESC FOR MENU   ·   LEFT / RIGHT  OTHER TAB' : 'ESC FOR MENU';
   text(ctx, esc, cx, y + 44, C.dim, F_SM, 'center');
+  if (hint) text(ctx, 'NEW TO THIS?   T  BACK TO THE LESSONS -- NO CLOCK THERE', cx, y + 84, C.amber, F_SM, 'center');
 }
 
 /** Stats on one centred line: `STAGE 7   SCORE 12,480   …` (dim labels, lit values). */
