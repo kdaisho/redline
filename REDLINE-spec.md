@@ -467,6 +467,15 @@ The theme is **Phosphor** (chosen in #10, built in #11): an amber CRT terminal.
   250 px glowing digit, `GO` blooms white and swells as it fades, and a cleared stage
   brightens the tube before `STAGE CLEARED` appears over the dimmed board. Help (F1) is two
   columns of amber keys and dim descriptions.
+- **Touch-only devices (#61):** the game needs a physical keyboard, so a device with
+  no fine pointer and nothing that can hover (`any-pointer: fine` and `any-hover: hover`
+  both false: a phone, a tablet) gets a plain HTML page instead of the canvas: the
+  title, the rule in red and blue, what the game is, that it needs a keyboard, and the
+  page's address to open on a computer. Text only, sized from the screen's short side
+  so portrait and landscape both fit. The game is not started behind it. Any key press
+  means there is a keyboard after all (a tablet with one attached): the notice goes
+  away and the game starts normally. A touch does nothing. A touch-screen laptop is
+  not touch-only (its trackpad is a fine pointer) and gets the game as before.
 - **Cost:** no per-glyph `shadowBlur` at frame time. Glowing glyphs are rendered once into
   per-style atlases and blitted; scanlines and vignette are one pre-rendered overlay.
 
@@ -477,7 +486,8 @@ The theme is **Phosphor** (chosen in #10, built in #11): an amber CRT terminal.
   global keys), `keymaps/<mode>.ts` (one keymap per mode over the shared field actions),
   `vim.ts` (the Vim engine — pure, no DOM), `flash.ts` (flash jump matching and
   labels), `miniai.ts` (mini.ai text objects), `render.ts`, `game.ts` (loop, stages,
-  scoring, strikes), `welcome.ts` (first-visit check, the welcome screen's wording), `stages.ts` (board definitions), `audio.ts` + `audio/` (§9),
+  scoring, strikes), `welcome.ts` (first-visit check, the welcome screen's wording),
+  `touch.ts` (the touch-only check and the keyboard notice), `stages.ts` (board definitions), `audio.ts` + `audio/` (§9),
   `main.ts`.
 - Tests: **vitest** (`pnpm test`), headless — `vim.test.ts` (engine),
   `vim-lazyvim.test.ts` (flash, mini.ai, row moves, LazyVim remaps, help-screen
