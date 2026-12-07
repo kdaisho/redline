@@ -48,8 +48,8 @@ Global keys (every mode): `Enter` / `Space` start, advance, restart · `Esc` men
 `M`, `Enter`, `Space`, and `Esc` while it has something to cancel).
 
 **Pause menu (`Esc`, #33)**, mid-stage or on the start screen: Resume, Keys (the help
-screen), Music volume, Effects volume, Sound on/off, and Quit to title (Soundtrack on
-the start screen). `↑` `↓` or `j` `k` select, `←` `→` or `h` `l` change a value, `Enter`
+screen), Music volume, Effects volume, Sound on/off, and Quit to title (Training,
+Soundtrack and Welcome on the start screen). `↑` `↓` or `j` `k` select, `←` `→` or `h` `l` change a value, `Enter`
 chooses, `Esc` closes. Mid-stage it is a pause — both clocks stop and the board is
 hidden. In Vim mode `Esc` first cancels a half-typed command, a selection, a search or a
 flash jump; with nothing to cancel it opens the menu. On an end screen `Esc` goes back
@@ -61,6 +61,23 @@ volume · `F6` / `F7` SFX volume (`Shift` + one of them: that bus off / on) — 
 
 **Help screen** (Keys in the menu, or `F1`): every key of the active mode. Mid-stage it
 is a pause, like the menu.
+
+### Welcome (#57)
+A **first visit** opens on a welcome screen instead of the start screen, so someone
+who has never heard of Vim has a way in. It shows the title, the rule (red = delete,
+blue = keep), two lines on what the game is, two choices, and a plain line on what
+Vim is (an editor driven from the keyboard alone, one key per move).
+
+- `NEW TO VIM? START HERE` switches to Vim mode (and remembers it) and opens the
+  first lesson (§6a) directly, with no screen in between.
+- `I KNOW MY KEYS` goes to the start screen as it always was. `Esc` does the same.
+- `↑` `↓` or `j` `k` (or `Tab`) move, `Enter` / `Space` choose. `M` mutes. Every other
+  key does nothing there: no run starts, no mode changes.
+- A first visit is one with **no `redline.*` key in localStorage** at all (mode, best,
+  volumes, lesson progress, the welcome choice). Storage that cannot be read counts
+  as a first visit. The answer is stored in `redline.welcome` (`start` or `keys`), so
+  the screen shows once; returning players never see it.
+- The start screen's Esc menu has a `WELCOME` entry that shows it again.
 
 ### Standard mode — full macOS chords + shift-selection
 
@@ -399,7 +416,7 @@ The theme is **Phosphor** (chosen in #10, built in #11): an amber CRT terminal.
   blinks in the footer (900 ms).
 - **Flash jump** (Vim `s`): the board dims, matches are lifted out again in their own colour
   over an amber underline, labels are white-hot inverse cells.
-- **Screens:** start, game over and win replace the board with a 100 px glowing title
+- **Screens:** welcome, start, game over and win replace the board with a 100 px glowing title
   (amber; red for GAME OVER), dim copy and a `> PRESS ENTER … _` prompt with a blinking
   cursor; the selected mode in the picker is an inverse amber block. The 3-2-1 countdown is a
   250 px glowing digit, `GO` blooms white and swells as it fades, and a cleared stage
@@ -415,12 +432,14 @@ The theme is **Phosphor** (chosen in #10, built in #11): an amber CRT terminal.
   global keys), `keymaps/<mode>.ts` (one keymap per mode over the shared field actions),
   `vim.ts` (the Vim engine — pure, no DOM), `flash.ts` (flash jump matching and
   labels), `miniai.ts` (mini.ai text objects), `render.ts`, `game.ts` (loop, stages,
-  scoring, strikes), `stages.ts` (board definitions), `audio.ts` + `audio/` (§9),
+  scoring, strikes), `welcome.ts` (first-visit check, the welcome screen's wording), `stages.ts` (board definitions), `audio.ts` + `audio/` (§9),
   `main.ts`.
 - Tests: **vitest** (`pnpm test`), headless — `vim.test.ts` (engine),
   `vim-lazyvim.test.ts` (flash, mini.ai, row moves, LazyVim remaps, help-screen
   fit), `vim-play.test.ts` (key controller wiring, and a bot clearing all 50
-  stages with Vim keys) and `audio/audio.test.ts` (§9).
+  stages with Vim keys) and `audio/audio.test.ts` (§9). Screen flows are tested on
+  the real `Game` with the browser stubbed (`testing/harness.ts`): keys go in as
+  keydown events, frames are stepped by hand (`welcome.test.ts`).
 
 ## 9. Audio (#12, #13, #14)
 All sound is synthesised with the Web Audio API — no asset files. The sets were

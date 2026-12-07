@@ -26,6 +26,7 @@ import {
 } from './state.ts';
 import { type Mode, type HelpSection, MODES, modeInfo } from './modes.ts';
 import { type VimStatus, type Span, type FlashView } from './vim.ts';
+import { WELCOME_ITEMS, WELCOME_INTRO, WELCOME_VIM } from './welcome.ts';
 
 /** Phosphor palette (spec §7). */
 export const COLORS = {
@@ -138,7 +139,7 @@ export interface HudModel {
   stageRemainingMs: number; // time left on the current stage's countdown
 }
 
-export type Phase = 'start' | 'training' | 'countdown' | 'playing' | 'cleared' | 'over' | 'won';
+export type Phase = 'welcome' | 'start' | 'training' | 'countdown' | 'playing' | 'cleared' | 'over' | 'won';
 
 export interface Scene {
   field: FieldState;
@@ -149,6 +150,7 @@ export interface Scene {
   vim: VimView | null; // Vim mode's statusline + Visual selection (#7); null in other modes
   helpOpen: boolean; // the help screen is up (covers everything but the HUD)
   menu: MenuView | null; // the pause menu (Esc, #33) or the training picker (#43) — covers the board
+  welcome: { index: number } | null; // the first-visit welcome screen (#57) and its selected row
   practice: PracticeView | null; // free practice (#43): no limit, a mistake tally, the readout
   overReason: 'strikes' | 'timeout'; // why the run ended → game-over subtitle (KDA-59)
   postmortem: PostMortem | null; // game over: what each strike deleted (#55); null without strikes
@@ -178,7 +180,7 @@ export interface PostMortem {
 /** One row of the pause menu (#33) or the training picker (#43). */
 export interface MenuItem {
   id:
-    | 'resume' | 'help' | 'music' | 'sfx' | 'mute' | 'quit' | 'soundtrack'
+    | 'resume' | 'help' | 'music' | 'sfx' | 'mute' | 'quit' | 'soundtrack' | 'welcome'
     | 'training' | 'reset' | 'next' | 'prev' // practice / title menu
     | 'practice' | 'random' | 'lessons' | 'back' | 'lesson'; // training picker, lesson list
   label: string;
@@ -574,7 +576,7 @@ let prevRows: Block[][] = [];
 function trackDeletes(scene: Scene, nowMs: number): void {
   const field = scene.field;
   const lines = field.lines;
-  if (field !== prevField || scene.phase === 'start' || scene.phase === 'countdown') bursts = [];
+  if (field !== prevField || scene.phase === 'start' || scene.phase === 'welcome' || scene.phase === 'countdown') bursts = [];
 
   let fresh: Flash[] | null = null;
   for (const f of scene.fx.flashes) {
@@ -765,7 +767,8 @@ export function render(ctx: Ctx, width: number, height: number, scene: Scene, no
   drawClearedFlash(ctx, width, height, scene.fx, nowMs);
   drawGoFlash(ctx, width, height, scene.fx, nowMs);
 
-  if (phase === 'start') drawStartScreen(ctx, width, height, scene.best, scene.mode, nowMs);
+  if (phase === 'welcome') drawWelcome(ctx, width, height, scene.welcome?.index ?? 0, nowMs);
+  else if (phase === 'start') drawStartScreen(ctx, width, height, scene.best, scene.mode, nowMs);
   else if (phase === 'countdown') drawCountdown(ctx, width, height, scene.countdownNum);
   // Hold on the cleared board briefly before the text backdrop pops in (KDA-48).
   else if (phase === 'cleared' && nowMs - scene.fx.clearedFlashMs >= CLEARED_BACKDROP_DELAY_MS)
@@ -1120,17 +1123,7 @@ function drawStartScreen(ctx: Ctx, width: number, height: number, best: number, 
   text(ctx, 'REDLINE', cx, y, C.amber, F_TITLE, 'center', C.amber, 22);
   y += 84;
 
-  // the one rule of the game, written in the board's own red and blue
-  const rule: [Style | null, string][] = [
-    [S_RED, 'RED = DELETE'],
-    [null, '   '],
-    [S_BLUE, 'BLUE = KEEP'],
-  ];
-  let x = cx - (rule.reduce((n, [, s]) => n + s.length, 0) * BW) / 2;
-  for (const [s, str] of rule) {
-    if (s) gtext(ctx, str, x, y, s);
-    x += str.length * BW;
-  }
+  drawRule(ctx, cx, y); // the one rule of the game
   y += 74;
 
   drawModePicker(ctx, cx, y, mode);
@@ -1147,6 +1140,62 @@ function drawStartScreen(ctx: Ctx, width: number, height: number, best: number, 
   y += 58;
   prompt(ctx, 'PRESS ENTER TO START', cx, y, nowMs);
   text(ctx, 'ESC FOR OPTIONS   ·   T FOR TRAINING   ·   S FOR SOUNDTRACK', cx, y + 44, C.dim, F_SM, 'center');
+}
+
+/** The game's one rule, written in the board's own red and blue, centred on `cx`. */
+function drawRule(ctx: Ctx, cx: number, y: number): void {
+  const rule: [Style | null, string][] = [
+    [S_RED, 'RED = DELETE'],
+    [null, '   '],
+    [S_BLUE, 'BLUE = KEEP'],
+  ];
+  let x = cx - (rule.reduce((n, [, s]) => n + s.length, 0) * BW) / 2;
+  for (const [s, str] of rule) {
+    if (s) gtext(ctx, str, x, y, s);
+    x += str.length * BW;
+  }
+}
+
+/**
+ * Welcome screen (#57), a first visit's first sight: what the game is, the two
+ * ways in as a short list (the selected one an inverse bar, like the menu), and
+ * a plain line on what Vim is.
+ */
+function drawWelcome(ctx: Ctx, width: number, height: number, index: number, nowMs: number): void {
+  clearBand(ctx, width, height);
+  const cx = width / 2;
+  let y = midY(height) - 290;
+
+  text(ctx, 'REDLINE', cx, y, C.amber, F_TITLE, 'center', C.amber, 22);
+  y += 84;
+  drawRule(ctx, cx, y);
+  y += 70;
+  for (const line of WELCOME_INTRO) {
+    text(ctx, line, cx, y, C.amber, F_SM, 'center');
+    y += 36;
+  }
+  y += 56;
+
+  const step = adv(F_HUD);
+  const ROW = 58;
+  const rowW = Math.max(...WELCOME_ITEMS.map((i) => charCount(i.label))) * step + 80;
+  WELCOME_ITEMS.forEach((item, i) => {
+    const on = i === index;
+    if (on) glowFill(ctx, C.amber, C.amber, 10, () => ctx.rect(Math.round(cx - rowW / 2), y - ROW * 0.38, rowW, ROW * 0.76));
+    text(ctx, item.label, cx, y, on ? C.bg : C.amber, F_HUD, 'center');
+    y += ROW;
+  });
+  y += 6;
+  text(ctx, WELCOME_ITEMS[index]?.note ?? '', cx, y, C.dim, F_SM, 'center');
+  y += 74;
+
+  for (const line of WELCOME_VIM) {
+    text(ctx, line, cx, y, C.dim, F_SM, 'center');
+    y += 34;
+  }
+  y += 44;
+  prompt(ctx, 'PRESS ENTER TO CHOOSE', cx, y, nowMs);
+  text(ctx, 'UP / DOWN  OR  J / K  TO MOVE', cx, y + 44, C.dim, F_SM, 'center');
 }
 
 /**

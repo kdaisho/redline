@@ -6,6 +6,7 @@ import {
   type MenuView,
   type PracticeView,
   type StrikeRecord,
+  type Phase,
 } from './render.ts';
 import {
   type FieldState,
@@ -60,6 +61,7 @@ import {
   randomBoard,
 } from './practice.ts';
 import { type Progress, LESSONS, lessonBoard, loadProgress, recordLesson } from './training.ts';
+import { type WelcomeChoice, WELCOME_ITEMS, isFirstVisit, saveWelcome } from './welcome.ts';
 
 const MAX_STRIKES = 2; // spec §3
 
@@ -264,7 +266,10 @@ export class Game {
   private stageIndex = 0; // 0-based
   private strikes = 0;
   private goalCol = 0; // sticky column for vertical movement
-  private phase: 'start' | 'training' | 'countdown' | 'playing' | 'cleared' | 'over' | 'won' = 'start';
+  // A first visit opens on the welcome screen instead of the title (#57). Read
+  // before anything is stored, so the visit itself cannot make it a return.
+  private phase: Phase = isFirstVisit() ? 'welcome' : 'start';
+  private welcomeIndex = 0; // selected row of the welcome screen
   /**
    * What is being played (#43). A `run` is the real game: a clock per stage, two
    * strikes end it. `practice` has no limit, mistakes are only counted, and the
@@ -403,8 +408,7 @@ export class Game {
     setMusicScene({ kind: 'title' }); // starts with the first key press (autoplay policy)
     // The run waits on the start screen; the clock starts only on beginRun().
     const loop = (now: number) => {
-      this.elapsedMs = this.clock.elapsed(now);
-      this.update(now);
+      this.step(now);
       render(this.ctx, this.width, this.height, this.scene(), now);
       this.rafId = requestAnimationFrame(loop);
     };
@@ -422,13 +426,19 @@ export class Game {
     window.addEventListener('blur', pauseIfPlaying);
   }
 
+  /** Advance the game to `now` without drawing — one frame of the loop (tests drive it directly). */
+  step(now: number): void {
+    this.elapsedMs = this.clock.elapsed(now);
+    this.update(now);
+  }
+
   /** Enter/Space: start a run, advance from a cleared stage, or restart from game over. */
   private onConfirm(): void {
     if (this.helpOpen) {
       this.closeHelp();
       return;
     }
-    if (this.phase === 'playing' || this.phase === 'countdown' || this.phase === 'training') return;
+    if (this.phase === 'playing' || this.phase === 'countdown' || this.phase === 'training' || this.phase === 'welcome') return;
     if (this.phase === 'cleared') {
       if (this.kind === 'practice') this.stepPracticeBoard(1);
       else if (this.kind === 'lesson') this.stepLesson(1);
@@ -528,7 +538,11 @@ export class Game {
       { id: 'mute', label: 'SOUND', value: this.muted ? 'OFF' : 'ON' },
       ...(playing
         ? [{ id: 'quit', label: 'QUIT TO TITLE' } as const]
-        : [{ id: 'training', label: 'TRAINING' } as const, { id: 'soundtrack', label: 'SOUNDTRACK' } as const]),
+        : [
+            { id: 'training', label: 'TRAINING' } as const,
+            { id: 'soundtrack', label: 'SOUNDTRACK' } as const,
+            { id: 'welcome', label: 'WELCOME' } as const,
+          ]),
     ];
   }
 
@@ -563,6 +577,7 @@ export class Game {
 
   /** Keys while the pause menu is up. Every key is the menu's, so nothing leaks to the board. */
   private onOverlayKey(e: KeyboardEvent): boolean {
+    if (this.phase === 'welcome' && this.overlay === 'none') return this.onWelcomeKey(e);
     if (this.phase === 'training' && this.overlay === 'none') return this.onTrainingKey(e);
     if (this.phase === 'over' && this.overlay === 'none' && !this.helpOpen) return this.onCauseKey(e);
     if (this.overlay !== 'menu') return false;
@@ -651,7 +666,54 @@ export class Game {
         this.setOverlay('none');
         this.openLessonList();
         break;
+      case 'welcome':
+        this.setOverlay('none');
+        this.openWelcome();
+        break;
     }
+  }
+
+  // ── welcome (#57) ──
+  /** The welcome screen again, from the title's Esc menu. */
+  private openWelcome(): void {
+    this.phase = 'welcome';
+    this.welcomeIndex = 0;
+    sfx('menuMove');
+  }
+
+  /** Keys on the welcome screen — all of them are the screen's. */
+  private onWelcomeKey(e: KeyboardEvent): boolean {
+    if (e.metaKey || e.ctrlKey) return false; // leave browser shortcuts alone
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const move = (d: number): void => {
+      const n = WELCOME_ITEMS.length;
+      this.welcomeIndex = (this.welcomeIndex + d + n) % n;
+      sfx('menuMove');
+    };
+    if (e.repeat && (k === 'Escape' || k === 'Enter' || k === ' ')) return true;
+    if (k === 'ArrowUp' || k === 'k') move(-1);
+    else if (k === 'ArrowDown' || k === 'j' || k === 'Tab') move(1);
+    else if (k === 'Enter' || k === ' ') this.chooseWelcome(WELCOME_ITEMS[this.welcomeIndex].id);
+    else if (k === 'Escape') this.chooseWelcome('keys'); // no thanks: the title, as it always was
+    else if (k === 'm' && !e.repeat) this.onMute();
+    return true;
+  }
+
+  /**
+   * Leave the welcome screen, and remember that it was answered so it shows once.
+   * `start` goes straight into the first lesson in Vim mode; `keys` to the title.
+   */
+  private chooseWelcome(choice: WelcomeChoice): void {
+    saveWelcome(choice);
+    if (choice === 'keys') {
+      this.toTitle();
+      return;
+    }
+    this.phase = 'start'; // the mode is switched from the title's state
+    if (this.mode !== 'vim') this.setMode('vim');
+    saveMode('vim'); // remembered even when Vim was already the mode
+    this.progress = loadProgress(this.mode);
+    this.startLesson(0);
   }
 
   // ── training (#43) ──
@@ -1422,7 +1484,8 @@ export class Game {
     }
   }
 
-  private scene(): Scene {
+  /** Everything the renderer draws this frame. */
+  scene(): Scene {
     return {
       field: this.field,
       phase: this.phase,
@@ -1431,6 +1494,7 @@ export class Game {
         this.mode === 'vim' ? { ...this.vim.status(), spans: this.vim.selection(this.field) } : null,
       helpOpen: this.helpOpen,
       menu: this.overlay === 'menu' ? this.menuView() : this.phase === 'training' ? this.trainingView() : null,
+      welcome: this.phase === 'welcome' ? { index: this.welcomeIndex } : null,
       practice: this.untimed ? this.practiceView() : null,
       overReason: this.overReason,
       postmortem:
