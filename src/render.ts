@@ -180,9 +180,10 @@ export interface PostMortem {
 /** One row of the pause menu (#33) or the training picker (#43). */
 export interface MenuItem {
   id:
-    | 'resume' | 'help' | 'music' | 'sfx' | 'mute' | 'quit' | 'soundtrack' | 'welcome'
+    | 'resume' | 'help' | 'music' | 'sfx' | 'mute' | 'quit' | 'soundtrack' | 'welcome' | 'showme'
     | 'training' | 'reset' | 'next' | 'prev' // practice / title menu
-    | 'practice' | 'random' | 'lessons' | 'back' | 'lesson'; // training picker, lesson list
+    | 'practice' | 'random' | 'lessons' | 'back' | 'lesson' // training picker, lesson list
+    | 'heading'; // a section title in the lesson list (#58): always disabled, never selected
   label: string;
   /** Current setting, shown right of the label. */
   value?: string;
@@ -229,6 +230,8 @@ export interface LessonView {
   last: boolean;
   /** Rows the board started with — the panel sits below them. */
   rows: number;
+  /** Show me (#59) is playing the solution: the keys pressed so far, as key-cap labels. */
+  replay: { keys: string[] } | null;
 }
 
 /** What Vim mode adds to the picture: the statusline and the Visual selection. */
@@ -850,7 +853,7 @@ function drawHud(ctx: Ctx, width: number, hud: HudModel, fx: Fx, mode: Mode, now
     if (practice.readout) {
       const bad = practice.readout.includes('MISTAKE');
       text(ctx, practice.readout, lx, y2, bad ? C.red : C.amber, F_HUD, 'left', C.amber, 7);
-    } else text(ctx, 'NO LIMIT -- DELETE SOMETHING, THEN UNDO IT', lx, y2, C.dim, F_HUD);
+    } else text(ctx, practice.lesson ? 'NO CLOCK -- TAKE YOUR TIME' : 'NO LIMIT -- DELETE SOMETHING, THEN UNDO IT', lx, y2, C.dim, F_HUD);
     return;
   }
 
@@ -927,7 +930,16 @@ function drawFootline(ctx: Ctx, width: number, height: number, scene: Scene, str
     gtext(ctx, `SELECT ${pad2(Math.max(0, n))}`, x, y, S_HUD);
   } else gtext(ctx, 'READY.', x, y, S_HUD);
 
-  text(ctx, scene.practice ? `${scene.mode === 'vim' ? 'U' : '⌘Z'} UNDO   ·   ESC MENU` : 'ESC MENU', width / 2, y, C.dim, F_SM, 'center');
+  const undo = `${scene.mode === 'vim' ? 'U' : '⌘Z'} UNDO`;
+  const lesson = scene.practice?.lesson;
+  const hint = lesson?.replay
+    ? 'ESC STOP'
+    : lesson
+      ? `${undo}   ·   ? SHOW ME   ·   ESC MENU`
+      : scene.practice
+        ? `${undo}   ·   ESC MENU`
+        : 'ESC MENU';
+  text(ctx, hint, width / 2, y, C.dim, F_SM, 'center');
   if (field.lines.length > 0)
     gtext(ctx, `L${pad2(field.caret.line + 1)} C${pad2(field.caret.col + 1)}`, width - PAD, y, S_HUD_DIM, 'right');
 }
@@ -1536,14 +1548,19 @@ function drawCauseReplay(ctx: Ctx, ox: number, rec: StrikeRecord, span: [number,
 function drawMenu(ctx: Ctx, width: number, height: number, menu: MenuView): void {
   rect(ctx, 0, RULE_TOP + 1, width, height - RULE_TOP - 1, C.bg);
   const cx = width / 2;
-  const ROW = menu.compact ? 38 : 50;
+  // A long list (the lessons) tightens its rows until it fits above the hint.
+  const HEAD = 62 + 66; // title → subtitle → first row
+  const top = (row: number): number => Math.max(RULE_TOP + 60, midY(height) - (menu.items.length * row) / 2 - 70);
+  const fits = (row: number): boolean => top(row) + HEAD + menu.items.length * row + 26 + 24 <= height;
+  let ROW = menu.compact ? 38 : 50;
+  while (menu.compact && ROW > 28 && !fits(ROW)) ROW--;
   const step = adv(F_HUD);
   // Wide enough for the longest label, a gap, and the longest value with its `< >`.
   const longest = (f: (i: MenuItem) => string): number => Math.max(0, ...menu.items.map((i) => charCount(f(i))));
   const chars = Math.max(24, longest((i) => i.label) + 3 + longest((i) => (i.value === undefined ? '' : `< ${i.value} >`)));
   const rowW = chars * step;
   const x0 = Math.round(cx - rowW / 2);
-  let y = Math.max(RULE_TOP + 60, midY(height) - (menu.items.length * ROW) / 2 - 70);
+  let y = top(ROW);
 
   text(ctx, menu.title, cx, y, C.amber, F_BANNER, 'center', C.amber, 16);
   y += 62;
@@ -1551,6 +1568,13 @@ function drawMenu(ctx: Ctx, width: number, height: number, menu: MenuView): void
   y += 66;
 
   menu.items.forEach((item, i) => {
+    if (item.id === 'heading') {
+      // a section title: small and dim, with a rule running out to the right
+      const w = text(ctx, item.label, x0, y, C.dim, F_SM);
+      rect(ctx, x0 + w + 14, y, rowW - w - 14, 1, C.dim);
+      y += ROW;
+      return;
+    }
     const on = i === menu.index;
     if (on) {
       // the selected row is a lit inverse-video bar, like the mode picker
@@ -1595,6 +1619,47 @@ function drawLessonPanel(ctx: Ctx, width: number, lesson: LessonView, mistakes: 
   const over = lesson.deletes > lesson.target || mistakes > 0;
   const goal = `★ ${lesson.target} DELETE${lesson.target > 1 ? 'S' : ''}, NO MISTAKES   ·   USED ${lesson.deletes}`;
   text(ctx, goal, FIELD_OX + 110, y, over ? C.red : C.amber, F_SM);
+  y += 34;
+  if (!lesson.replay) {
+    text(ctx, 'STUCK?', FIELD_OX, y, C.dim, F_SM);
+    text(ctx, '? SHOW ME', FIELD_OX + 110, y, C.white, F_SM, 'left', C.amber, 7);
+    text(ctx, '-- WATCH IT SOLVED, THEN TRY AGAIN', FIELD_OX + 110 + adv(F_SM) * 11, y, C.dim, F_SM);
+    return;
+  }
+  text(ctx, 'SHOW ME', FIELD_OX, y, C.white, F_SM, 'left', C.amber, 7);
+  text(ctx, 'WATCH THE KEYS -- THE BOARD RESETS WHEN IT ENDS', FIELD_OX + 110, y, C.dim, F_SM);
+  drawKeyCaps(ctx, FIELD_OX + 110, y + 52, width - PAD, lesson.replay.keys);
+}
+
+/**
+ * Show me's key caps (#59): every key pressed so far as a framed cap, in order,
+ * the one just pressed white-hot. Wraps onto a second row before the right edge.
+ */
+function drawKeyCaps(ctx: Ctx, left: number, cy: number, right: number, keys: string[]): void {
+  const H = 40;
+  const GAP = 8;
+  const step = adv(F_HUD);
+  let x = left;
+  let y = cy;
+  keys.forEach((label, i) => {
+    const w = Math.max(H, Math.round(charCount(label) * step) + 22);
+    if (x + w > right) {
+      x = left;
+      y += H + GAP;
+    }
+    const bx = x;
+    const by = y;
+    if (i === keys.length - 1) {
+      glowFill(ctx, C.white, C.white, 14, () => ctx.rect(bx, by - H / 2, w, H));
+      text(ctx, label, bx + w / 2, by, C.bg, F_HUD, 'center');
+    } else {
+      ctx.strokeStyle = C.dim;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by - H / 2 + 0.5, w - 1, H - 1);
+      text(ctx, label, bx + w / 2, by, C.amber, F_HUD, 'center');
+    }
+    x += w + GAP;
+  });
 }
 
 // Help screen geometry — `vim-lazyvim.test.ts` checks every key list against these numbers.

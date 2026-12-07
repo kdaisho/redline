@@ -14,8 +14,15 @@ import { type Mode } from './modes.ts';
 export interface Lesson {
   id: string;
   title: string;
-  /** One or two short lines under the title. */
+  /** Up to three short lines under the title. */
   explain: string[];
+  /** `start`: one of the from-zero lessons that come first (#58). Absent: a technique. */
+  section?: 'start';
+  /**
+   * The keys this lesson introduces (engine key names). From-zero lessons carry it
+   * so a test can check that none needs a key no earlier lesson has taught.
+   */
+  teaches?: string[];
   /** The keys the lesson is about, as a hint. */
   keys: string;
   /** Rows in a tiny markup: text is red, «text» is blue, a space is a space. */
@@ -78,6 +85,28 @@ export function chordEvent(chord: string): Pick<KeyboardEvent, 'key' | 'shiftKey
   if (!key) throw new Error(`unknown chord ${chord}`);
   const mods = chord.slice(0, -1);
   return { key, shiftKey: mods.includes('⇧'), altKey: mods.includes('⌥'), metaKey: mods.includes('⌘'), ctrlKey: false };
+}
+
+/** A solution key as it reads on a key cap (#59): `<CR>` → `Enter`; a Standard chord is shown as it is. */
+export function capLabel(key: string): string {
+  switch (key) {
+    case '<Esc>':
+      return 'Esc';
+    case '<CR>':
+      return 'Enter';
+    case '<BS>':
+      return 'Backspace';
+    case '<C-v>':
+      return 'Ctrl-v';
+    case '<A-j>':
+      return 'Alt-j';
+    case '<A-k>':
+      return 'Alt-k';
+    case ' ':
+      return 'Space';
+    default:
+      return key;
+  }
 }
 
 const STANDARD: Lesson[] = [
@@ -146,7 +175,90 @@ const STANDARD: Lesson[] = [
   },
 ];
 
+/**
+ * From zero (#58): five tiny lessons for someone who has never used Vim, one
+ * idea each. Their text uses no term an earlier lesson has not introduced.
+ */
+const VIM_START: Lesson[] = [
+  {
+    id: 'vim-start-cursor',
+    section: 'start',
+    title: 'THE CURSOR',
+    explain: [
+      'The glowing block is you. It is called the cursor.',
+      'l moves it right, h moves it left. No arrow keys, no mouse.',
+      'Go to the red character and press x.',
+    ],
+    keys: 'l  h   then x',
+    teaches: keys('lhx'),
+    board: ['«score=»#«100»'],
+    target: 1,
+    solution: keys('llllllx'),
+  },
+  {
+    id: 'vim-start-updown',
+    section: 'start',
+    title: 'UP AND DOWN',
+    explain: [
+      'j moves the cursor down a row, k moves it up.',
+      'There are two red characters: one on the bottom row, one on the top row.',
+      'Press x on each.',
+    ],
+    keys: 'j  k',
+    teaches: keys('jk'),
+    board: ['«let a»#« = 1;»', '«let b = 2;»', '«let »#«c = 3;»'],
+    target: 2,
+    solution: keys('jjllllxkklx'),
+  },
+  {
+    id: 'vim-start-delete',
+    section: 'start',
+    title: 'DELETE',
+    explain: [
+      'x deletes the character under the cursor. Red must go. Blue must stay.',
+      'Deleting anything blue is a mistake. In the real game, two mistakes end it.',
+      'Here nothing ends: u takes your last delete back.',
+    ],
+    keys: 'x   u',
+    teaches: keys('u'),
+    board: ['«width = »00«42;»', '«height»!!« = 7;»'],
+    target: 4,
+    solution: keys('llllllllxxjhhxx'),
+  },
+  {
+    id: 'vim-start-normal',
+    section: 'start',
+    title: 'NORMAL MODE',
+    explain: [
+      'See NORMAL at the bottom left? It means keys are commands. Nothing you press types text.',
+      'Some commands take a second key. Press d: the cursor shrinks and waits for it.',
+      'Esc cancels and brings you back to NORMAL. Lost? Press Esc.',
+    ],
+    keys: 'd  then Esc',
+    teaches: keys('d<Esc>'),
+    board: ['«nothing here is typed»', '##« <- delete these two»'],
+    target: 2,
+    solution: keys('d<Esc>jxx'),
+  },
+  {
+    id: 'vim-start-counts',
+    section: 'start',
+    title: 'HOLD NOTHING',
+    explain: [
+      'A number before a key repeats it. 3l moves three to the right.',
+      '3x deletes three characters at once, and counts as one delete.',
+      'No holding a key down and hoping it stops in the right place.',
+    ],
+    keys: '3l  3x  5l  5x',
+    teaches: keys('123456789'),
+    board: ['«go »###« stop»', '«one two »#####« three»'],
+    target: 2,
+    solution: keys('3l3xj5l5x'),
+  },
+];
+
 const VIM: Lesson[] = [
+  ...VIM_START,
   {
     id: 'vim-x',
     title: 'ONE CHARACTER',
@@ -283,6 +395,11 @@ export const LESSONS: Record<Mode, Lesson[]> = {
   standard: STANDARD,
   vim: VIM,
 };
+
+/** How many of a mode's lessons are the from-zero ones (#58). They always come first. */
+export function startLessonCount(mode: Mode): number {
+  return LESSONS[mode].filter((l) => l.section === 'start').length;
+}
 
 // ── progress ────────────────────────────────────────────────────────────────
 /** Per lesson: passed, or passed on target (★). */

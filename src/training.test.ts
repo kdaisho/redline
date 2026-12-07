@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { startGame, type Harness } from './testing/harness.ts';
 import { createField, redsRemaining, isMistake, applyMove, applySelect, standardDelete, moveRows, type FieldState } from './state.ts';
 import { Vim } from './vim.ts';
 import { createStandardKeymap } from './keymaps/standard.ts';
@@ -11,6 +12,7 @@ import {
   chordEvent,
   loadProgress,
   recordLesson,
+  startLessonCount,
   type Lesson,
 } from './training.ts';
 
@@ -117,6 +119,124 @@ describe('Vim lessons (#44)', () => {
       expect(playVim(lesson).deletes).toBe(lesson.target);
     });
   }
+});
+
+describe('lessons from zero (#58)', () => {
+  const lessons = LESSONS.vim;
+  const start = lessons.filter((l) => l.section === 'start');
+
+  it('five of them, first in the list, followed by the x and hjkl recap', () => {
+    expect(start.map((l) => l.id)).toEqual([
+      'vim-start-cursor',
+      'vim-start-updown',
+      'vim-start-delete',
+      'vim-start-normal',
+      'vim-start-counts',
+    ]);
+    expect(lessons.slice(0, start.length)).toEqual(start);
+    expect(startLessonCount('vim')).toBe(5);
+    expect(lessons[start.length].id).toBe('vim-x');
+    expect(startLessonCount('standard')).toBe(0);
+  });
+
+  it('the 14 technique lessons keep their ids and order (progress is stored by id)', () => {
+    expect(lessons.slice(start.length).map((l) => l.id)).toEqual([
+      'vim-x', 'vim-words', 'vim-iw', 'vim-rows', 'vim-counts', 'vim-find', 'vim-percent',
+      'vim-brackets', 'vim-miniai', 'vim-visual', 'vim-block', 'vim-search', 'vim-flash', 'vim-repeat',
+    ]);
+  });
+
+  it('a lesson never needs a key that it or an earlier lesson has not taught', () => {
+    const taught = new Set<string>();
+    for (const l of start) {
+      for (const k of l.teaches ?? []) taught.add(k);
+      for (const k of l.solution) expect(taught.has(k), `${l.id} needs ${k}`).toBe(true);
+    }
+    // …and the recap after them needs nothing new either
+    for (const k of lessons[start.length].solution) expect(taught.has(k), `vim-x needs ${k}`).toBe(true);
+  });
+
+  it('each one teaches something, and fits the panel: at most three lines of 96 characters', () => {
+    for (const l of start) {
+      expect(l.teaches?.length, l.id).toBeGreaterThan(0);
+      expect(l.explain.length, l.id).toBeLessThanOrEqual(3);
+      for (const line of l.explain) expect(line.length, `${l.id}: ${line}`).toBeLessThanOrEqual(96);
+    }
+  });
+
+  it('DELETE is the first place a mistake is possible: one x too many takes blue', () => {
+    const l = start.find((x) => x.id === 'vim-start-delete')!;
+    expect(playVim({ ...l, solution: keys('llllllllxxx') }).mistakes).toBe(1);
+    // the two lessons before it need x on a single red character
+    for (const id of ['vim-start-cursor', 'vim-start-updown']) expect(playVim(start.find((x) => x.id === id)!).deletes).toBeLessThanOrEqual(2);
+  });
+
+  it('NORMAL MODE: the half-typed d is cancelled by Esc, and d without it is recoverable', () => {
+    const l = start.find((x) => x.id === 'vim-start-normal')!;
+    expect(l.solution.slice(0, 2)).toEqual(['d', '<Esc>']);
+    // forgetting Esc: `dj` takes both rows — a mistake, which the lesson lets you undo
+    expect(playVim({ ...l, solution: keys('dj') }).mistakes).toBe(1);
+  });
+});
+
+describe('the lesson list (#58)', () => {
+  let h: Harness;
+  afterEach(() => h?.stop());
+  const open = (mode: string): void => {
+    h = startGame({ 'redline.mode': mode });
+    h.press('t', 'ArrowDown', 'ArrowDown', 'Enter'); // training → LESSONS
+  };
+  const labels = () => h.scene().menu!.items.map((i) => (i.id === 'heading' ? `[${i.label}]` : i.label));
+  const selected = () => h.scene().menu!.items[h.scene().menu!.index];
+
+  it('Vim: START HERE over the five new lessons, TECHNIQUES over the 14 old ones', () => {
+    open('vim');
+    const rows = labels();
+    expect(rows[0]).toBe('[START HERE]');
+    expect(rows[1]).toBe('01  THE CURSOR');
+    expect(rows[5]).toBe('05  HOLD NOTHING');
+    expect(rows[6]).toBe('[TECHNIQUES]');
+    expect(rows[7]).toBe('06  ONE CHARACTER');
+    expect(rows.at(-2)).toBe('19  REPEAT AND MOVE ROWS');
+    expect(rows.at(-1)).toBe('BACK');
+  });
+
+  it('the cursor steps over the headings and wraps through BACK', () => {
+    open('vim');
+    expect(selected().label).toBe('01  THE CURSOR');
+    h.press('j', 'j', 'j', 'j');
+    expect(selected().label).toBe('05  HOLD NOTHING');
+    h.press('j');
+    expect(selected().label).toBe('06  ONE CHARACTER'); // not the heading
+    h.press('k');
+    expect(selected().label).toBe('05  HOLD NOTHING');
+    h.press('k', 'k', 'k', 'k', 'k');
+    expect(selected().label).toBe('BACK');
+  });
+
+  it('Enter starts the lesson under the cursor', () => {
+    open('vim');
+    h.press('j', 'j', 'j', 'j', 'j', 'Enter');
+    expect(h.scene().practice?.title).toBe('LESSON 06/19');
+    expect(h.scene().practice?.lesson?.title).toBe('ONE CHARACTER');
+  });
+
+  it('stored progress from before the new lessons still shows, and the list opens on the first lesson without a ★', () => {
+    h = startGame({ 'redline.mode': 'vim', 'redline.training.vim': JSON.stringify({ 'vim-x': 'star', 'vim-words': 'pass' }) });
+    h.press('t');
+    expect(h.scene().menu!.items.find((i) => i.id === 'lessons')?.value).toBe('★ 1 / 19');
+    h.press('ArrowDown', 'ArrowDown', 'Enter');
+    const items = h.scene().menu!.items;
+    expect(items.find((i) => i.label === '06  ONE CHARACTER')?.value).toBe('★');
+    expect(items.find((i) => i.label === '07  WORDS')?.value).toBe('DONE');
+    expect(selected().label).toBe('01  THE CURSOR');
+  });
+
+  it('Standard has no headings', () => {
+    open('standard');
+    expect(labels().some((l) => l.startsWith('['))).toBe(false);
+    expect(labels()).toHaveLength(LESSONS.standard.length + 1);
+  });
 });
 
 describe('Standard lessons (#45)', () => {

@@ -356,6 +356,9 @@ boards** (a generated board from stages 6–50 with a seed no run uses), and Les
 - Practice never records a best.
 
 **Lessons (#44, #45)** — LESSONS on the training picker (shown `★ n / N`) opens the lesson list, with each lesson's mark (`★` or `DONE`).
+In Vim mode the list has two headings: `START HERE` over the from-zero lessons and
+`TECHNIQUES` over the rest (#58). Headings cannot be selected. Lessons are numbered
+straight through (01–19). A list too long for the window tightens its rows.
 A lesson is free practice on a small hand-built board, plus a panel under the board:
 its title, what the technique does, the keys, and the **target** — at most N delete
 commands and no mistake earns a ★. Any clear passes; the target never blocks.
@@ -363,14 +366,41 @@ commands and no mistake earns a ★. Any clear passes; the target never blocks.
   and moves don't count. Undo rolls the delete count and the mistake tally back with
   the board, so a ★ means the final solution was clean.
 - Cleared: `Enter` next lesson (after the last one, the list), `R` retry, `Esc` the list.
-  Esc menu: Resume, Reset lesson, Next / Previous lesson, Lesson list, Keys, volumes,
-  Sound, Quit to training.
+  Esc menu: Resume, Reset lesson, Show me, Next / Previous lesson, Lesson list, Keys,
+  volumes, Sound, Quit to training.
+- **Show me (#59):** `?` in a lesson (or SHOW ME in its Esc menu) plays the lesson's
+  intended solution on the board, for a player who is stuck. The board resets, then
+  the keys are pressed one by one at one pace (0.6 s a key) through the same paths as
+  real key presses, so the cursor, the deletes, the sounds and the readout are the
+  real ones. Each key appears as a key cap in the panel as it is pressed, the latest
+  one white-hot; Standard solutions are shown as chords (`⇧⌘→`). After the last key
+  the solved board is held for a moment, then the board resets and the player has
+  control (`YOUR TURN`).
+  - While it plays, keys pressed by the player do nothing; `Esc` stops it and resets
+    the board. The menu or the help screen (function keys) hold it until they close.
+  - Watching is not clearing: nothing is recorded, and a lesson cleared afterwards
+    passes and earns its ★ as usual.
+  - The panel shows `? SHOW ME` and the footer `? SHOW ME` so the key can be found.
+  - In Vim, `?` is Show me only as a bare Normal-mode key in a lesson. After an
+    operator (`d?text`) and inside a search or flash text it is still Vim's, and
+    outside lessons a bare `?` is the backward search as before.
 - Progress is stored per mode in `redline.training.<mode>` (`pass` / `star`; a ★ is never
   downgraded).
 - Lessons live in `src/training.ts` (a tiny markup: red text, `«blue»`, spaces) with
   their intended keys; `training.test.ts` plays every lesson through the real engine and
   checks it clears on exactly its target with no mistake.
-- **Vim (14):** `x` and `hjkl` · `w b e`, `dw de` · `diw daw` · `dd D` · counts · `f t`, `df, dt)`
+- **Vim, from zero (5, #58):** for someone who has never used Vim, one idea each, in
+  front of the technique lessons. Their text uses no Vim term that an earlier lesson
+  has not introduced, and a test checks that no solution needs a key that the lesson
+  or an earlier one has not taught (`teaches` in `training.ts`).
+  1. THE CURSOR — the block is you; `l` right, `h` left; "press `x` on the red".
+  2. UP AND DOWN — `j` down, `k` up, on three rows.
+  3. DELETE — `x` deletes what the cursor is on; blue must stay. The first board where
+     a mistake is possible; the text says what a mistake is and that `u` takes it back.
+  4. NORMAL MODE — keys are commands, not typing. `d` waits for a second key (the
+     cursor shrinks); `Esc` cancels it and always brings you back.
+  5. HOLD NOTHING — counts: `3l`, `3x`.
+- **Vim, techniques (14):** `x` and `hjkl` (the recap of the five above) · `w b e`, `dw de` · `diw daw` · `dd D` · counts · `f t`, `df, dt)`
   · `%`, `d%` · `di( da" da[` · mini.ai `daa dau diu` · Visual `v V` · Visual Block ·
   search `/ n d/` · flash `s`, `ds` · `.` and `Alt-j/k`.
 - **Standard (7, #45):** arrows, `⌫ ⌦` · `⌥` words, `⌥⌫ ⌥⌦` · `⌘⌫ ⌘⌦` around a blue word ·
