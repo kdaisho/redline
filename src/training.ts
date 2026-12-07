@@ -87,6 +87,28 @@ export function chordEvent(chord: string): Pick<KeyboardEvent, 'key' | 'shiftKey
   return { key, shiftKey: mods.includes('⇧'), altKey: mods.includes('⌥'), metaKey: mods.includes('⌘'), ctrlKey: false };
 }
 
+/** A solution key as it reads on a key cap (#59): `<CR>` → `Enter`; a Standard chord is shown as it is. */
+export function capLabel(key: string): string {
+  switch (key) {
+    case '<Esc>':
+      return 'Esc';
+    case '<CR>':
+      return 'Enter';
+    case '<BS>':
+      return 'Backspace';
+    case '<C-v>':
+      return 'Ctrl-v';
+    case '<A-j>':
+      return 'Alt-j';
+    case '<A-k>':
+      return 'Alt-k';
+    case ' ':
+      return 'Space';
+    default:
+      return key;
+  }
+}
+
 const STANDARD: Lesson[] = [
   {
     id: 'std-chars',

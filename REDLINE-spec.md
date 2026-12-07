@@ -366,8 +366,24 @@ commands and no mistake earns a ★. Any clear passes; the target never blocks.
   and moves don't count. Undo rolls the delete count and the mistake tally back with
   the board, so a ★ means the final solution was clean.
 - Cleared: `Enter` next lesson (after the last one, the list), `R` retry, `Esc` the list.
-  Esc menu: Resume, Reset lesson, Next / Previous lesson, Lesson list, Keys, volumes,
-  Sound, Quit to training.
+  Esc menu: Resume, Reset lesson, Show me, Next / Previous lesson, Lesson list, Keys,
+  volumes, Sound, Quit to training.
+- **Show me (#59):** `?` in a lesson (or SHOW ME in its Esc menu) plays the lesson's
+  intended solution on the board, for a player who is stuck. The board resets, then
+  the keys are pressed one by one at one pace (0.6 s a key) through the same paths as
+  real key presses, so the cursor, the deletes, the sounds and the readout are the
+  real ones. Each key appears as a key cap in the panel as it is pressed, the latest
+  one white-hot; Standard solutions are shown as chords (`⇧⌘→`). After the last key
+  the solved board is held for a moment, then the board resets and the player has
+  control (`YOUR TURN`).
+  - While it plays, keys pressed by the player do nothing; `Esc` stops it and resets
+    the board. The menu or the help screen (function keys) hold it until they close.
+  - Watching is not clearing: nothing is recorded, and a lesson cleared afterwards
+    passes and earns its ★ as usual.
+  - The panel shows `? SHOW ME` and the footer `? SHOW ME` so the key can be found.
+  - In Vim, `?` is Show me only as a bare Normal-mode key in a lesson. After an
+    operator (`d?text`) and inside a search or flash text it is still Vim's, and
+    outside lessons a bare `?` is the backward search as before.
 - Progress is stored per mode in `redline.training.<mode>` (`pass` / `star`; a ★ is never
   downgraded).
 - Lessons live in `src/training.ts` (a tiny markup: red text, `«blue»`, spaces) with

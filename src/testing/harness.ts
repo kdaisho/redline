@@ -63,6 +63,7 @@ export function startGame(stored: Record<string, string> = {}): Harness {
   const game = new Game({} as CanvasRenderingContext2D, 1500, 1100);
   game.start();
   let now = performance.now();
+  let stopped = false;
 
   const press = (...keys: string[]): void => {
     for (const key of keys) {
@@ -84,6 +85,8 @@ export function startGame(stored: Record<string, string> = {}): Harness {
     scene: () => game.scene(),
     rows: () => game.scene().field.lines.map((ln) => ln.map((b) => b.ch).join('')),
     stop: () => {
+      if (stopped) return; // a test may stop its game before the shared teardown does
+      stopped = true;
       game.stop();
       vi.unstubAllGlobals();
     },

@@ -39,6 +39,7 @@ const GAME_KEYS: HelpSection = {
     ['F3 F4 · F6 F7', 'also: volume - / +, music · effects'],
     ['1  2  Tab', 'start screen: pick the mode'],
     ['T', 'start screen: training -- practice with no clock'],
+    ['?', 'in a lesson: show me -- watch it solved'],
   ],
 };
 

@@ -60,7 +60,7 @@ import {
   nextIndex,
   randomBoard,
 } from './practice.ts';
-import { type Progress, LESSONS, lessonBoard, loadProgress, recordLesson, startLessonCount } from './training.ts';
+import { type Progress, LESSONS, lessonBoard, loadProgress, recordLesson, startLessonCount, capLabel, chordEvent } from './training.ts';
 import { type WelcomeChoice, WELCOME_ITEMS, isFirstVisit, saveWelcome } from './welcome.ts';
 
 const MAX_STRIKES = 2; // spec §3
@@ -70,6 +70,21 @@ interface LessonCounters {
   deletes: number;
   mistakes: number;
 }
+
+/**
+ * Show me (#59): a lesson's intended solution being played on its board. Keys
+ * are pressed one per `SHOW_STEP_MS`; the player has no control until it ends.
+ */
+interface Replay {
+  keys: string[];
+  done: number; // keys pressed so far
+  dueMs: number; // when the next key (or, after the last one, the reset) happens
+  lastNow: number; // the previous frame, to hold the schedule while a screen covers the board
+  score: ScoreState; // the player's score before it began — what the replay deletes is not theirs
+}
+const SHOW_START_MS = 900; // a look at the fresh board before the first key
+const SHOW_STEP_MS = 600; // one readable pace
+const SHOW_END_MS = 1600; // the solved board, before it resets
 const FLASH_LIFETIME_MS = 220; // prune snap-out flashes after they finish drawing
 
 // Pre-stage 3-2-1 countdown (KDA-49): board hidden, clock/input gated until it ends.
@@ -331,6 +346,7 @@ export class Game {
   private lessonDeletes = 0; // delete commands that removed something, this attempt
   private lessonStar = false; // the cleared attempt was on target
   private progress: Progress = {};
+  private replay: Replay | null = null; // Show me is playing the lesson's solution (#59)
   private mistakes = 0; // practice counts mistakes instead of ending on them
   private readout = ''; // the last command and what it did
   private vimKeys: string[] = []; // keys of the Vim command being typed, for the readout
@@ -507,6 +523,7 @@ export class Game {
       return [
         { id: 'resume', label: 'RESUME' },
         { id: 'reset', label: 'RESET LESSON' },
+        { id: 'showme', label: 'SHOW ME' },
         { id: 'next', label: 'NEXT LESSON', disabled: this.lessonIndex >= this.lessons().length - 1 },
         { id: 'prev', label: 'PREVIOUS LESSON', disabled: this.lessonIndex === 0 },
         { id: 'lessons', label: 'LESSON LIST' },
@@ -579,6 +596,15 @@ export class Game {
   private onOverlayKey(e: KeyboardEvent): boolean {
     if (this.phase === 'welcome' && this.overlay === 'none') return this.onWelcomeKey(e);
     if (this.phase === 'training' && this.overlay === 'none') return this.onTrainingKey(e);
+    if (this.replay && this.overlay === 'none') {
+      // Show me owns the board: nothing the player presses reaches it, except Esc to stop.
+      if (e.key === 'Escape' && !e.repeat) this.stopShowMe();
+      return true;
+    }
+    if (e.key === '?' && this.showMeKeyFree() && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (!e.repeat) this.startShowMe();
+      return true;
+    }
     if (this.phase === 'over' && this.overlay === 'none' && !this.helpOpen) return this.onCauseKey(e);
     if (this.overlay !== 'menu') return false;
     if (e.metaKey || e.ctrlKey) return false; // leave browser shortcuts alone
@@ -670,7 +696,66 @@ export class Game {
         this.setOverlay('none');
         this.openWelcome();
         break;
+      case 'showme':
+        this.setOverlay('none');
+        this.startShowMe();
+        break;
     }
+  }
+
+  // ── Show me (#59) ──
+  /**
+   * Whether `?` means Show me right now: in a lesson, with the board up. In Vim
+   * only on a bare Normal-mode `?` — after `d`, or inside a search or a flash
+   * jump, it is still Vim's (a backward search, or a character of the text).
+   */
+  private showMeKeyFree(): boolean {
+    if (this.kind !== 'lesson' || this.phase !== 'playing' || this.overlay !== 'none') return false;
+    if (this.mode !== 'vim') return true;
+    const st = this.vim.status();
+    return st.mode === 'normal' && st.pending === '' && !st.operator && st.prompt === null && st.flash === null;
+  }
+
+  /** Reset the lesson's board and start playing its intended solution on it. */
+  private startShowMe(): void {
+    if (this.kind !== 'lesson' || this.phase !== 'playing') return;
+    this.loadLesson(this.lessonIndex);
+    const now = performance.now();
+    this.replay = { keys: this.lesson().solution, done: 0, dueMs: now + SHOW_START_MS, lastNow: now, score: this.scoreState };
+  }
+
+  /** Esc during Show me: stop, and hand back a fresh board. */
+  private stopShowMe(): void {
+    if (!this.replay) return;
+    this.endShowMe(this.replay, 'SHOW ME STOPPED -- YOUR TURN');
+  }
+
+  /** Hand the lesson back as it was before Show me: a fresh board, the player's own score. */
+  private endShowMe(r: Replay, readout: string): void {
+    this.loadLesson(this.lessonIndex); // also drops the replay
+    this.scoreState = r.score;
+    this.comboAlive = false;
+    this.readout = readout;
+  }
+
+  /** One frame of Show me: press the next key when it is due; after the last, reset the board. */
+  private stepShowMe(now: number): void {
+    const r = this.replay;
+    if (!r) return;
+    if (this.phase !== 'playing' || this.overlay !== 'none') {
+      r.dueMs += now - r.lastNow; // the menu or the help screen is up: wait for it
+    } else if (now >= r.dueMs) {
+      if (r.done >= r.keys.length) {
+        this.endShowMe(r, 'YOUR TURN'); // watching is not clearing: nothing is recorded
+        return;
+      }
+      const key = r.keys[r.done++];
+      // through the same paths as a real key press, so it looks, sounds and reads the same
+      if (this.mode === 'vim') this.onVimKey(key);
+      else this.keymaps.standard.resolve(chordEvent(key) as KeyboardEvent)?.fire();
+      r.dueMs = now + (r.done >= r.keys.length ? SHOW_END_MS : SHOW_STEP_MS);
+    }
+    r.lastNow = now;
   }
 
   // ── welcome (#57) ──
@@ -871,6 +956,7 @@ export class Game {
   private loadLesson(index: number): void {
     const now = performance.now();
     const lesson = this.lessons()[index];
+    this.replay = null;
     this.lessonIndex = index;
     this.stageIndex = 0;
     this.field = createField(lessonBoard(lesson));
@@ -1034,6 +1120,7 @@ export class Game {
   private toTitle(): void {
     this.phase = 'start';
     this.kind = 'run';
+    this.replay = null;
     this.mistakes = 0;
     this.readout = '';
     this.undo.clear();
@@ -1313,7 +1400,7 @@ export class Game {
     // second-strike mistake at once).
     if (this.phase !== 'playing') return;
     if (redsRemaining(this.field) === 0) {
-      this.stageCleared();
+      if (!this.replay) this.stageCleared(); // Show me solving the board is not the player clearing it (#59)
     } else if (!isMistake(result) && result.red > 0) {
       // A clean red delete steps the combo up; the note climbs with the level.
       sfx('comboUp', { level: this.scoreState.comboLevel }, SFX_COMBO_UP_DELAY);
@@ -1450,6 +1537,8 @@ export class Game {
       this.flashes = this.flashes.filter((f) => now - f.startMs < FLASH_LIFETIME_MS);
     }
 
+    this.stepShowMe(now);
+
     // Countdown over → reveal the board and let the clock run (KDA-49).
     if (this.phase === 'countdown') {
       if (now - this.countdownStartMs >= COUNTDOWN_MS) {
@@ -1553,6 +1642,7 @@ export class Game {
           star: this.lessonStar,
           last: this.lessonIndex === lessons.length - 1,
           rows: l.board.length,
+          replay: this.replay ? { keys: this.replay.keys.slice(0, this.replay.done).map(capLabel) } : null,
         },
       };
     }
